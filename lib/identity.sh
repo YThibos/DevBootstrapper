@@ -189,9 +189,44 @@ devboot_find_real() {
     [ -n "$dir" ] || continue
     [ "$dir" = "$wrappers" ] && continue
     if [ -x "$dir/$cmd" ] && [ ! -d "$dir/$cmd" ]; then
-      printf '%s\n' "$dir/$cmd"
-      return 0
+      devboot_runnable_tool "$dir/$cmd"
+      return
     fi
   done
   return 1
+}
+
+# A mise shim keeps a trusted project's version pins and [env], so it is used wherever mise
+# accepts the current directory, also where a pinned version is not installed yet and mise
+# installs it on first use.
+# Where mise refuses an untrusted mise.toml there, the shim would run nothing, so mise resolves
+# the tool from the root directory instead, with the machine's own configuration only.
+devboot_runnable_tool() {
+  local path=$1 tool=${1##*/} mise
+  mise=$(devboot_mise_behind_shim "$path") || { printf '%s\n' "$path"; return; }
+  if devboot_mise_runs_tool_here "$mise" "$tool" || ! devboot_mise_refuses_directory "$mise"; then
+    printf '%s\n' "$path"
+  else
+    devboot_machine_tool "$mise" "$tool"
+  fi
+}
+
+# Prints the mise binary a shim links to, and fails when the path is no mise shim.
+devboot_mise_behind_shim() {
+  local target
+  target=$(readlink -f "$1")
+  [ "${target##*/}" = mise ] && printf '%s\n' "$target"
+}
+
+devboot_mise_runs_tool_here() {
+  "$1" which "$2" >/dev/null 2>&1
+}
+
+devboot_mise_refuses_directory() {
+  "$1" trust --show 2>/dev/null | grep -q ': untrusted$'
+}
+
+# The root directory holds no project config, so mise answers from the machine's own.
+devboot_machine_tool() {
+  "$1" --cd / which "$2"
 }
