@@ -204,10 +204,10 @@ devboot_find_real() {
 devboot_runnable_tool() {
   local path=$1 tool=${1##*/} mise
   mise=$(devboot_mise_behind_shim "$path") || { printf '%s\n' "$path"; return; }
-  if "$mise" which "$tool" >/dev/null 2>&1 || ! devboot_mise_refuses_directory "$mise"; then
+  if devboot_mise_runs_tool_here "$mise" "$tool" || ! devboot_mise_refuses_directory "$mise"; then
     printf '%s\n' "$path"
   else
-    "$mise" --cd / which "$tool"
+    devboot_machine_tool "$mise" "$tool"
   fi
 }
 
@@ -218,6 +218,15 @@ devboot_mise_behind_shim() {
   [ "${target##*/}" = mise ] && printf '%s\n' "$target"
 }
 
+devboot_mise_runs_tool_here() {
+  "$1" which "$2" >/dev/null 2>&1
+}
+
 devboot_mise_refuses_directory() {
   "$1" trust --show 2>/dev/null | grep -q ': untrusted$'
+}
+
+# The root directory holds no project config, so mise answers from the machine's own.
+devboot_machine_tool() {
+  "$1" --cd / which "$2"
 }

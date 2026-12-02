@@ -97,6 +97,8 @@ assert_eq "$(cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.c
 # gh reached through a mise shim still answers in a directory whose mise.toml mise does not trust.
 # The stand-in mise refuses a mise.toml in its working directory, as mise refuses an untrusted one,
 # and its shim sets a variable as a project's [env] would, so the shim route shows in the token.
+# A .missing-pin file stands for a pinned version not installed yet: mise accepts the directory,
+# its `which` fails, and the shim installs the pin on first use.
 mise_root="$SANDBOX/mise"
 mkdir -p "$mise_root/bin" "$mise_root/shims" "$mise_root/installs/gh"
 cp "$FAKEBIN/gh" "$mise_root/installs/gh/gh"
@@ -108,7 +110,7 @@ if [ "${0##*/}" != mise ]; then refuse_untrusted; DEVBOOT_VIA_SHIM=1 exec "$root
 if [ "$1" = --cd ]; then cd "$2" || exit 1; shift 2; fi
 if [ "$1 $2" = "trust --show" ]; then [ ! -f mise.toml ] || echo "$PWD: untrusted"; exit 0; fi
 refuse_untrusted
-[ "$1" = which ] && [ -x "$root/installs/$2/$2" ] && echo "$root/installs/$2/$2"
+[ "$1" = which ] && [ ! -f .missing-pin ] && [ -x "$root/installs/$2/$2" ] && echo "$root/installs/$2/$2"
 MISE
 chmod +x "$mise_root/bin/mise"
 ln -s ../bin/mise "$mise_root/shims/gh"
@@ -118,6 +120,10 @@ assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" gi
 rm "$DEV/sources/home/tooling/mise.toml"
 assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal-via-shim \
   "git credentials without a token, gh through a mise shim, no mise.toml: the gh login through the shim"
+touch "$DEV/sources/home/tooling/.missing-pin"
+assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal-via-shim \
+  "git credentials without a token, gh through a mise shim, pinned gh not installed: the gh login through the shim"
+rm "$DEV/sources/home/tooling/.missing-pin"
 sed -i 's/^GITHUB_PERSONAL_TOKEN=$/GITHUB_PERSONAL_TOKEN=tok-personal/' "$DEV/.secrets"
 assert_eq "$(cred "$DEV/sources/home/tooling" github.com)" tok-personal "a token in .secrets still wins over the gh login"
 
