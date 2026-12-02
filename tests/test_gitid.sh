@@ -95,8 +95,9 @@ sed -i 's/^GITHUB_PERSONAL_TOKEN=tok-personal$/GITHUB_PERSONAL_TOKEN=/' "$DEV/.s
 assert_eq "$(cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal "git credentials without a token: the gh login of the account's user"
 
 # gh reached through a mise shim still answers in a directory whose mise.toml mise does not trust.
-# The stand-in mise refuses a mise.toml in its working directory, as mise refuses an untrusted one,
-# and its shim sets a variable as a project's [env] would, so the shim route shows in the token.
+# The stand-in mise lists any mise.toml in its working directory as untrusted, but refuses only one
+# that needs trust, here one with [env], as mise accepts plain tool versions without trust.
+# Its shim sets a variable as a project's [env] would, so the shim route shows in the token.
 # A .missing-pin file stands for a pinned version not installed yet: mise accepts the directory,
 # its `which` fails, and the shim installs the pin on first use.
 mise_root="$SANDBOX/mise"
@@ -105,7 +106,7 @@ cp "$FAKEBIN/gh" "$mise_root/installs/gh/gh"
 cat >"$mise_root/bin/mise" <<'MISE'
 #!/usr/bin/env bash
 root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-refuse_untrusted() { [ ! -f mise.toml ] || { echo "mise ERROR $PWD/mise.toml is not trusted" >&2; exit 1; }; }
+refuse_untrusted() { ! grep -qs '^\[env\]' mise.toml || { echo "mise ERROR $PWD/mise.toml is not trusted" >&2; exit 1; }; }
 if [ "${0##*/}" != mise ]; then refuse_untrusted; DEVBOOT_VIA_SHIM=1 exec "$root/installs/${0##*/}/${0##*/}" "$@"; fi
 if [ "$1" = --cd ]; then cd "$2" || exit 1; shift 2; fi
 if [ "$1 $2" = "trust --show" ]; then [ ! -f mise.toml ] || echo "$PWD: untrusted"; exit 0; fi
@@ -117,6 +118,9 @@ ln -s ../bin/mise "$mise_root/shims/gh"
 printf '[env]\nUNTRUSTED = "yes"\n' >"$DEV/sources/home/tooling/mise.toml"
 assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal \
   "git credentials without a token, gh through a mise shim, untrusted mise.toml: the gh login"
+printf '[tools]\ngh = "latest"\n' >"$DEV/sources/home/tooling/mise.toml"
+assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal-via-shim \
+  "git credentials without a token, gh through a mise shim, untrusted mise.toml with plain tool versions: the gh login through the shim"
 rm "$DEV/sources/home/tooling/mise.toml"
 assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal-via-shim \
   "git credentials without a token, gh through a mise shim, no mise.toml: the gh login through the shim"
