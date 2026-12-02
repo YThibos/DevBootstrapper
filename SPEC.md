@@ -315,6 +315,7 @@ How it is applied:
 - Forge CLIs: `gh` and `glab` are wrapped by small scripts in `bin/wrappers/`, first on PATH, which set `GH_TOKEN` or `GITLAB_TOKEN` (and the host) for the resolved account.
   Interactive shells also define `gh` and `glab` functions that call the wrappers, because `mise activate` puts the real binaries ahead of everything on PATH.
   They work for non-interactive callers too.
+  The wrappers and the credential helper run the real binary behind a mise shim, resolved by mise from the root directory, so a `mise.toml` that mise does not trust in the current directory cannot stop them.
 
 The `gitid` command:
 

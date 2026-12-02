@@ -180,7 +180,8 @@ id_sync() {
   rm -f "$tmp"
 }
 
-# Finds the real executable for a command, skipping the wrapper directory.
+# Finds the real executable for a command, skipping the wrapper directory and seeing
+# through a mise shim to the tool it stands for.
 devboot_find_real() {
   local cmd=$1 dir wrappers
   wrappers="$DEV_HOME/bin/wrappers"
@@ -189,9 +190,23 @@ devboot_find_real() {
     [ -n "$dir" ] || continue
     [ "$dir" = "$wrappers" ] && continue
     if [ -x "$dir/$cmd" ] && [ ! -d "$dir/$cmd" ]; then
-      printf '%s\n' "$dir/$cmd"
-      return 0
+      devboot_tool_behind_shim "$dir/$cmd"
+      return
     fi
   done
   return 1
+}
+
+# Prints the tool a mise shim stands for, or the path itself when it is no shim.
+# A shim runs mise in the current directory, where mise refuses a mise.toml it does not
+# trust; mise resolves the tool from the root directory instead, with the machine's own
+# configuration only.
+devboot_tool_behind_shim() {
+  local path=$1 target
+  target=$(readlink -f "$path")
+  if [ "${target##*/}" = mise ]; then
+    "$target" --cd / which "${path##*/}"
+  else
+    printf '%s\n' "$path"
+  fi
 }
