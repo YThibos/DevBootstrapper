@@ -75,10 +75,11 @@ assert_contains "$(cat "$HOME/ssh-args" 2>/dev/null)" "-i $HOME/.ssh/id_test_git
 assert_not_contains "$(cat "$HOME/ssh-args" 2>/dev/null)" "-i " "git over SSH without an SSH account uses plain ssh"
 
 # gh and glab wrappers: stand-ins print the credentials they receive; the gh stand-in also
-# answers `gh auth token -h HOST -u USER` with a token of its own login.
+# answers `gh auth token -h HOST -u USER` with a token of its own login, marked when a mise
+# shim ran it.
 cat >"$FAKEBIN/gh" <<'GH'
 #!/usr/bin/env bash
-if [ "$1 $2" = "auth token" ]; then echo "tok-gh-login-$4-$6"; exit 0; fi
+if [ "$1 $2" = "auth token" ]; then echo "tok-gh-login-$4-$6${DEVBOOT_VIA_SHIM:+-via-shim}"; exit 0; fi
 echo "token=${GH_TOKEN:-}"
 GH
 printf '#!/usr/bin/env bash\necho "host=${GITLAB_HOST:-} token=${GITLAB_TOKEN:-}"\n' >"$FAKEBIN/glab"
@@ -94,7 +95,8 @@ sed -i 's/^GITHUB_PERSONAL_TOKEN=tok-personal$/GITHUB_PERSONAL_TOKEN=/' "$DEV/.s
 assert_eq "$(cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal "git credentials without a token: the gh login of the account's user"
 
 # gh reached through a mise shim still answers in a directory whose mise.toml mise does not trust.
-# The stand-in mise refuses a mise.toml in its working directory, as mise refuses an untrusted one.
+# The stand-in mise refuses a mise.toml in its working directory, as mise refuses an untrusted one,
+# and its shim sets a variable as a project's [env] would, so the shim route shows in the token.
 mise_root="$SANDBOX/mise"
 mkdir -p "$mise_root/bin" "$mise_root/shims" "$mise_root/installs/gh"
 cp "$FAKEBIN/gh" "$mise_root/installs/gh/gh"
@@ -102,8 +104,9 @@ cat >"$mise_root/bin/mise" <<'MISE'
 #!/usr/bin/env bash
 root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 refuse_untrusted() { [ ! -f mise.toml ] || { echo "mise ERROR $PWD/mise.toml is not trusted" >&2; exit 1; }; }
-if [ "${0##*/}" != mise ]; then refuse_untrusted; exec "$root/installs/${0##*/}/${0##*/}" "$@"; fi
+if [ "${0##*/}" != mise ]; then refuse_untrusted; DEVBOOT_VIA_SHIM=1 exec "$root/installs/${0##*/}/${0##*/}" "$@"; fi
 if [ "$1" = --cd ]; then cd "$2" || exit 1; shift 2; fi
+if [ "$1 $2" = "trust --show" ]; then [ ! -f mise.toml ] || echo "$PWD: untrusted"; exit 0; fi
 refuse_untrusted
 [ "$1" = which ] && [ -x "$root/installs/$2/$2" ] && echo "$root/installs/$2/$2"
 MISE
@@ -113,8 +116,8 @@ printf '[env]\nUNTRUSTED = "yes"\n' >"$DEV/sources/home/tooling/mise.toml"
 assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal \
   "git credentials without a token, gh through a mise shim, untrusted mise.toml: the gh login"
 rm "$DEV/sources/home/tooling/mise.toml"
-assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal \
-  "git credentials without a token, gh through a mise shim, no mise.toml: the gh login"
+assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal-via-shim \
+  "git credentials without a token, gh through a mise shim, no mise.toml: the gh login through the shim"
 sed -i 's/^GITHUB_PERSONAL_TOKEN=$/GITHUB_PERSONAL_TOKEN=tok-personal/' "$DEV/.secrets"
 assert_eq "$(cred "$DEV/sources/home/tooling" github.com)" tok-personal "a token in .secrets still wins over the gh login"
 

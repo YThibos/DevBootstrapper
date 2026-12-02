@@ -317,6 +317,7 @@ How it is applied:
   They work for non-interactive callers too.
   The wrappers and the credential helper go through mise's shim wherever mise accepts the current directory.
   Where mise refuses an untrusted `mise.toml` there, they run the tool from the machine's own mise configuration instead.
+  In a directory whose untrusted `mise.toml` holds only plain tool versions, which mise accepts without trust, a pinned version that is not installed yet makes them run the machine's own tool.
 
 The `gitid` command:
 
