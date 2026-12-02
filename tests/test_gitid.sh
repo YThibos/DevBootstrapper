@@ -113,6 +113,8 @@ printf '[env]\nUNTRUSTED = "yes"\n' >"$DEV/sources/home/tooling/mise.toml"
 assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal \
   "git credentials without a token, gh through a mise shim, untrusted mise.toml: the gh login"
 rm "$DEV/sources/home/tooling/mise.toml"
+assert_eq "$(TPATH="$mise_root/shims:$TPATH" cred "$DEV/sources/home/tooling" github.com)" tok-gh-login-github.com-me-personal \
+  "git credentials without a token, gh through a mise shim, no mise.toml: the gh login"
 sed -i 's/^GITHUB_PERSONAL_TOKEN=$/GITHUB_PERSONAL_TOKEN=tok-personal/' "$DEV/.secrets"
 assert_eq "$(cred "$DEV/sources/home/tooling" github.com)" tok-personal "a token in .secrets still wins over the gh login"
 

@@ -180,8 +180,7 @@ id_sync() {
   rm -f "$tmp"
 }
 
-# Finds the real executable for a command, skipping the wrapper directory and seeing
-# through a mise shim to the tool it stands for.
+# Finds the real executable for a command, skipping the wrapper directory.
 devboot_find_real() {
   local cmd=$1 dir wrappers
   wrappers="$DEV_HOME/bin/wrappers"
@@ -190,23 +189,27 @@ devboot_find_real() {
     [ -n "$dir" ] || continue
     [ "$dir" = "$wrappers" ] && continue
     if [ -x "$dir/$cmd" ] && [ ! -d "$dir/$cmd" ]; then
-      devboot_tool_behind_shim "$dir/$cmd"
+      devboot_runnable_tool "$dir/$cmd"
       return
     fi
   done
   return 1
 }
 
-# Prints the tool a mise shim stands for, or the path itself when it is no shim.
-# A shim runs mise in the current directory, where mise refuses a mise.toml it does not
-# trust; mise resolves the tool from the root directory instead, with the machine's own
-# configuration only.
-devboot_tool_behind_shim() {
-  local path=$1 target
-  target=$(readlink -f "$path")
-  if [ "${target##*/}" = mise ]; then
-    "$target" --cd / which "${path##*/}"
-  else
+# A mise shim keeps a trusted project's version pins and [env], so it is used wherever mise
+# accepts the current directory.
+# Where mise refuses an untrusted mise.toml there, the shim would run nothing, so mise resolves
+# the tool from the root directory instead, with the machine's own configuration only.
+devboot_runnable_tool() {
+  local path=$1 tool=${1##*/} mise
+  mise=$(readlink -f "$path")
+  if ! devboot_is_mise_shim "$path" || "$mise" which "$tool" >/dev/null 2>&1; then
     printf '%s\n' "$path"
+  else
+    "$mise" --cd / which "$tool"
   fi
+}
+
+devboot_is_mise_shim() {
+  [ "$(basename "$(readlink -f "$1")")" = mise ]
 }
