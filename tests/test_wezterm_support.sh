@@ -20,6 +20,7 @@ assert_eq "$(readlink "$HOME/.tmux.conf")" "$DEV/.local/tmux/tmux.conf" "~/.tmux
 assert_contains "$(tmux_conf)" 'set -g default-command "zsh -l"' "tmux starts zsh as a login shell when opted in"
 assert_contains "$(tmux_conf)" "set -g allow-passthrough on" "tmux lets the shell talk to WezTerm"
 assert_contains "$(tmux_conf)" 'set -g set-titles-string "#S"' "tmux titles the terminal with the session name, which WezTerm's rules match"
+assert_contains "$(tmux_conf)" "set -as terminal-overrides ',xterm*:tsl=\E]2;'" "and sends that title as OSC 2, which WezTerm never drops"
 assert_not_contains "$(tmux_conf)" "{{" "no template placeholder is left in the rendered file"
 printf 'DEV_SHELL=bash\n' >"$DEV/.local/profile.env"
 devup --only render >/dev/null
@@ -38,7 +39,18 @@ if command -v tmux >/dev/null 2>&1; then
   tmux_run -f "$HOME/.tmux.conf" new-session -d -s check
   assert_eq "$(tmux_run show-options -g default-command)" 'default-command "bash -l"' "tmux accepts the rendered configuration"
   assert_eq "$(tmux_run show-options -gv allow-passthrough)" on "and has passthrough on"
+  # A client on an xterm-like pty, as WezTerm runs it, until the server stops; script records what it receives.
+  attach_on_xterm() {
+    run env TMUX_TMPDIR="$SANDBOX" TERM=xterm-256color \
+      script -qfec "tmux -L devboot-test attach -t check" "$SANDBOX/client.out" </dev/null >/dev/null
+  }
+  received() { cat -v "$SANDBOX/client.out" 2>/dev/null; }
+  attach_on_xterm &
+  client=$!
+  for _ in $(seq 50); do case $(received) in *'^[]2;check^G'*) break ;; esac; sleep 0.1; done
+  assert_contains "$(received)" '^[]2;check^G' "the attached client gets the session name as an OSC 2 title"
   tmux_run kill-server
+  wait "$client"
 fi
 
 # Fira Code: downloaded once into .local/fonts, with a stand-in for curl.

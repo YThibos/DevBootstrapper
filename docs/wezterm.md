@@ -33,6 +33,7 @@ When it is missing, `devup` creates it from [.local.example/wezterm.lua](../.loc
 - A rule whose images are all missing is skipped without a message.
 - The first rule that matches wins: a pane title pattern (`title`), an ssh session (`ssh = true`) or a fragment of the current directory (`cwd`).
   Inside tmux the title is the session name: the tmux configuration turns `set-titles` on for every session.
+  tmux sends that title as OSC 2, because WezTerm drops the first OSC 0 title of each Windows pane and tmux would send it only once.
 - A title that carries no session name is a fallback title, such as `wslhost.exe` after a nested tmux client exits, an executable name ending in `.exe`, `wezterm`, a shell name such as `bash` or an empty title.
   A pane whose title falls back keeps the look its title rule gave it, so EDI's face stays, and a fallback title never starts a title rule.
   WezTerm remembers that look across a configuration reload.
