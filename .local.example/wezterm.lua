@@ -23,16 +23,26 @@ return {
   -- (~ is the Linux home), or a list of these of which the first existing file wins.
   -- A rule may also set: brightness (0-1, default 0.20), wash (opacity of the dark layer, default
   -- 0.35), contain (fit the whole image on black), font (a list of families) and colors (over the
-  -- palette). A rule whose images all are missing is skipped.
+  -- palette), and visor (below). A rule whose images all are missing is skipped.
+  -- A rule may carry a visor table: it maps each state word EDI's core writes to
+  -- <EDI home>/state/visor (idle, question or working) to an image, named as above. While the rule
+  -- matches, the window shows the image of the word read from that file, within about a second and
+  -- without a reload. A missing file, an unknown word or a missing image shows the rule's image.
   rules = {
     -- EDI's face while an EDI tmux session (edi-<yymmdd>-<hhmm>) is attached: EDI's wallpaper
-    -- when it has made one, otherwise the picture in the EDI checkout.
+    -- when it has made one, otherwise the picture in the EDI checkout; with the visor's three
+    -- animated faces in the pictures folder, the face of the state EDI's core names.
     {
       title = '^edi%-%d%d%d%d%d%d%-%d%d%d%d',
       image = { '~/.edi/state/wallpaper.png', edi .. '/docs/images/EDI-darkness.jpg' },
       contain = true,
       brightness = 0.32,
       wash = 0.28,
+      visor = {
+        idle = 'edi-idle.png',
+        question = 'edi-question.png',
+        working = 'edi-working.png',
+      },
       font = { 'Fira Code', 'JetBrains Mono' },
       colors = {
         foreground = '#35aab6',

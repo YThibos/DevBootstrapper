@@ -219,6 +219,33 @@ local function matches(rule, pane)
   return false
 end
 
+-- Where EDI's core writes the visor, one word naming what the captain's terminal shows: idle,
+-- question or working. The path is resolved like an image path, so it reaches into WSL.
+local VISOR_STATE = '~/.edi/state/visor'
+local VISOR_READ_SECONDS = 1
+
+-- A function that returns the text of the file at PATH, read again at most once a second however
+-- many panes and windows ask. A missing or unreadable file, or no PATH, gives false.
+local function visor_state_reader(path)
+  local text, read_at = false, nil
+  return function()
+    local now = os.time()
+    if path and (not read_at or now - read_at >= VISOR_READ_SECONDS) then
+      read_at = now
+      text = read_file(path) or false
+    end
+    return text
+  end
+end
+
+-- The image the visor state text picks from a rule: the rule's image for that word, or the rule's
+-- own image when the text is empty, holds more than one word or names a state the rule has no
+-- image for. A trailing newline is not part of the word.
+local function visor_image(rule, state_text)
+  local word = (state_text or ''):match('^%s*(%S+)%s*$')
+  return word and rule.visor[word] or rule.image
+end
+
 -- Context-aware backgrounds: the first rule in .local/wezterm.lua that matches the active pane
 -- picks the image, and may also set a font and colours; otherwise the default image shows.
 -- Returns the update-status step that switches the look, or nil when no image is available.
@@ -244,6 +271,15 @@ local function backgrounds(config, machine, settings)
     end
     return nil
   end
+  -- A visor table maps each state word to an image; a word whose image is missing is left out, so
+  -- the rule's own image shows for it.
+  local function resolve_visor(images)
+    local resolved = {}
+    for word, image in pairs(images or {}) do
+      resolved[word] = resolve(image)
+    end
+    return resolved
+  end
   local default = { image = settings.default and resolve(settings.default) }
   local rules = {}
   for _, rule in ipairs(settings.rules or {}) do
@@ -252,6 +288,7 @@ local function backgrounds(config, machine, settings)
       copy[k] = v
     end
     copy.image = rule.image and resolve(rule.image)
+    copy.visor = resolve_visor(rule.visor)
     if copy.image then
       table.insert(rules, copy)
     end
@@ -267,10 +304,10 @@ local function backgrounds(config, machine, settings)
     config.background = layers(default.image, default)
   end
 
-  local function overrides(rule)
+  local function overrides(rule, image)
     local result = {}
-    if rule.image then
-      result.background = layers(rule.image, rule)
+    if image then
+      result.background = layers(image, rule)
     end
     if rule.font then
       result.font = wezterm.font_with_fallback(rule.font)
@@ -304,17 +341,29 @@ local function backgrounds(config, machine, settings)
     return default
   end
 
+  local read_visor_state = visor_state_reader(locate(VISOR_STATE))
+
+  -- What a rule shows now: the image its visor state picks, or its own image.
+  local function image_of(rule)
+    if rule.visor and next(rule.visor) then
+      return visor_image(rule, read_visor_state())
+    end
+    return rule.image
+  end
+
   local shown = {}
   return function(window, pane)
     local memory = title_rule_memory(pane)
     local chosen = look_for(pane, wezterm.GLOBAL[memory])
     wezterm.GLOBAL[memory] = chosen.title
+    local image = image_of(chosen)
     local id = window:window_id()
-    if shown[id] ~= chosen then
-      shown[id] = chosen
+    local current = shown[id]
+    if not current or current.rule ~= chosen or current.image ~= image then
+      shown[id] = { rule = chosen, image = image }
       wezterm.log_info('DevBootstrapper backgrounds: pane title ' .. string.format('%q', pane:get_title() or '')
-        .. ' shows ' .. tostring(chosen.image))
-      window:set_config_overrides(overrides(chosen))
+        .. ' shows ' .. tostring(image))
+      window:set_config_overrides(overrides(chosen, image))
     end
   end
 end

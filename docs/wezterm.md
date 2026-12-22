@@ -46,6 +46,22 @@ When it is missing, `devup` creates it from [.local.example/wezterm.lua](../.loc
   With neither file the rule is skipped and the pane keeps its usual look.
   WezTerm picks the picture when it loads its configuration, so press `Ctrl+Shift+r` once after either file first appears.
   A `.local/wezterm.lua` from before EDI's face moved to the EDI checkout keeps its old rule; `devup` warns about it until you copy the EDI rule from the example.
+- A rule may carry a `visor` table that maps each state word EDI's core writes to `<EDI home>/state/visor` (`idle`, `question` or `working`) to an image, named like any other image.
+  While the rule matches, the window shows the image of the word in that file, without reloading the configuration.
+  The file is `~/.edi/state/visor`, found through the same WSL path as the images, and is read once a second at most however many panes and windows there are.
+  The background changes only when the word changes, as a clean cut, so a word written again never restarts an animated picture.
+  A missing or unreadable file, an unknown word or a word whose image is missing shows the rule's own `image`, which therefore stays on the rule.
+  On the EDI rule, with the three animated faces in the Pictures folder:
+
+  ```lua
+  visor = {
+    idle = 'edi-idle.png',
+    question = 'edi-question.png',
+    working = 'edi-working.png',
+  },
+  ```
+
+  A change to the `visor` table is a change to `.local/wezterm.lua`, so it reloads like any other; the words that follow need no reload.
 - `font_size` sets this machine's font size (default 11.0), for a large, dense screen.
 - Without a matching rule the `default` image shows; without any image the plain palette shows.
 - Edits to `.local/wezterm.lua` reload within a few seconds, and so does the file's first appearance. WezTerm's own file watch cannot see inside WSL, so the configuration checks its files every three seconds.
