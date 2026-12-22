@@ -113,4 +113,30 @@ assert_eq "$(looks "$edi_title|wslhost.exe|<reload>|wslhost.exe")" "$edi_image $
   "a configuration reload during a fallback title keeps EDI's face"
 assert_eq "$(looks "main|<reload>|wslhost.exe")" "$default_image $default_image" "and the default stays the default"
 
+# The visor: EDI's core writes one word to state/visor, and the EDI rule shows the face of that word.
+mkdir -p "$HOME/.edi/state"
+for state in idle question working; do touch "$SANDBOX/pictures/edi-$state.png"; done
+visor() { harness visor "$1" | paste -sd, | sed 's/ swaps=/ /g; s/ reads=/ /g'; }
+visor_lines() { harness visor "$1" | cut -d' ' -f1 | paste -sd' '; }
+rm -f "$HOME/.edi/state/wallpaper.png"
+assert_eq "$(visor_lines 'idle|question|working|idle')" "edi-idle.png edi-question.png edi-working.png edi-idle.png" \
+  "each state word shows its own face"
+assert_eq "$(visor_lines 'question|=working')" "edi-question.png edi-working.png" "and so does a word without its newline"
+assert_eq "$(visor_lines 'idle|idle|idle')" "edi-idle.png edi-idle.png edi-idle.png" "the same word keeps its face"
+assert_eq "$(harness visor 'idle|idle|idle|question|question' | sed -n 's/.* swaps=\([0-9]*\) .*/\1/p' | paste -sd' ')" "1 1 1 2 2" \
+  "and an unchanged word never sets the background again, so the animation does not restart"
+assert_eq "$(visor_lines 'idle|<missing>')" "edi-idle.png EDI-darkness.jpg" "a missing state file shows the rule's own image"
+assert_eq "$(visor_lines '<missing>')" "EDI-darkness.jpg" "also when it never existed"
+assert_eq "$(visor_lines 'idle|<empty>|question')" "edi-idle.png EDI-darkness.jpg edi-question.png" "an empty file shows the rule's image, and the next word its face"
+assert_eq "$(visor_lines 'idle|sleeping|=Idle|two words')" "edi-idle.png EDI-darkness.jpg EDI-darkness.jpg EDI-darkness.jpg" \
+  "an unknown word, another case or more than one word shows the rule's image"
+assert_eq "$(visor_lines 'idle|<missing>|idle')" "edi-idle.png EDI-darkness.jpg edi-idle.png" "the face returns when the file comes back"
+assert_eq "$(visor 'idle|~question|~working')" "edi-idle.png 1 1,edi-idle.png 1 1,edi-idle.png 1 1" \
+  "the state file is read once a second at most, and a word written inside that second shows in the next"
+assert_eq "$(visor 'idle|~question|question')" "edi-idle.png 1 1,edi-idle.png 1 1,edi-question.png 2 2" "the next second reads it again"
+assert_eq "$(visor '<missing>|~<missing>|<missing>')" "EDI-darkness.jpg 1 1,EDI-darkness.jpg 1 1,EDI-darkness.jpg 1 2" "a missing file is read once a second too"
+rm "$SANDBOX/pictures/edi-question.png"
+assert_eq "$(visor_lines 'question|working')" "EDI-darkness.jpg edi-working.png" "a word whose image is missing shows the rule's image"
+assert_eq "$(harness face some-other-title | sed -n 's/^image=//p')" "$default_image" "a pane outside the rule shows the default, never a visor face"
+
 finish

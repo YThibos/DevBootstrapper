@@ -5,6 +5,12 @@
 --   face TITLE      the image, font and text colour WezTerm switches to for a pane with that title
 --   titles T1|T2..  one line per title the pane takes in turn: the image its window shows after it;
 --                   the step <reload> loads the configuration again, as WezTerm does on a reload
+--   visor S1|S2..   one line per step on an EDI session pane: the state file takes the text of the step,
+--                   a second passes, and the line says which image the window shows, how many times
+--                   the window's background was set and how often the state file was read so far.
+--                   A step is a word (written with its newline), =WORD (no newline), <empty>,
+--                   <missing> (the file is removed) or <keep> (the file is left alone); ~ in front
+--                   of a step keeps it in the same second as the one before
 --   tabs ID:T1|ID:T2  one line per pane brought to the front in turn, ID naming the pane and T its title
 --   prompt NAME     the tab that answering the Ctrl+t prompt with NAME opens, or "ignored"
 --   prompt-text     the Ctrl+t prompt's text; HARNESS_TMUX_SESSIONS holds what tmux lists, unset
@@ -17,7 +23,12 @@ local repo, home, mode, argument = arg[1], arg[2], arg[3], arg[4]
 
 -- The config reads Windows paths with backslashes; here they are ordinary Linux paths.
 local real_open, real_dofile = io.open, dofile
-io.open = function(path, ...) return real_open((path:gsub('\\', '/')), ...) end
+local visor_reads = 0
+io.open = function(path, ...)
+  path = path:gsub('\\', '/')
+  if path:find('/state/visor$') then visor_reads = visor_reads + 1 end
+  return real_open(path, ...)
+end
 dofile = function(path) return real_dofile((path:gsub('\\', '/'))) end
 
 local handlers = {}
@@ -85,7 +96,7 @@ if mode == 'keys' then
     local shown = action.action == 'Callback' and performed(action.callback) or action.action .. ' ' .. show(action.arg)
     print(string.format('%s+%s %s', key.mods, key.key, shown))
   end
-elseif mode == 'face' or mode == 'titles' or mode == 'tabs' then
+elseif mode == 'face' or mode == 'titles' or mode == 'tabs' or mode == 'visor' then
   local title, pane_id = '', 1
   local pane = {
     pane_id = function() return pane_id end,
@@ -96,11 +107,13 @@ elseif mode == 'face' or mode == 'titles' or mode == 'tabs' then
     get_foreground_process_name = function() return '' end,
   }
   local shown = 'none'
+  local swaps = 0
   local verbose = mode == 'face'
   local window = {
     window_id = function() return 1 end,
     perform_action = function() end,
     set_config_overrides = function(_, overrides)
+      swaps = swaps + 1
       shown = 'none'
       for _, layer in ipairs(overrides.background or {}) do
         if layer.source.File then
@@ -117,6 +130,24 @@ elseif mode == 'face' or mode == 'titles' or mode == 'tabs' then
   if mode == 'face' then
     title = argument
     handlers['update-status'](window, pane)
+  elseif mode == 'visor' then
+    local state_file = home .. '/.edi/state/visor'
+    title = 'edi-261104-0853'
+    for step in (argument .. '|'):gmatch('([^|]*)|') do
+      local same_second = step:sub(1, 1) == '~'
+      step = step:gsub('^~', '')
+      if not same_second then clock = clock + 1 end
+      if step == '<missing>' then
+        os.remove(state_file)
+      elseif step ~= '<keep>' then
+        local text = step == '<empty>' and '' or step:find('^=') and step:sub(2) or step .. '\n'
+        local f = assert(real_open(state_file, 'w'))
+        f:write(text)
+        f:close()
+      end
+      handlers['update-status'](window, pane)
+      print(string.format('%s swaps=%d reads=%d', shown:match('[^/]+$'), swaps, visor_reads))
+    end
   else
     for step in (argument .. '|'):gmatch('([^|]*)|') do
       if step == '<reload>' then
