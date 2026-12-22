@@ -8,9 +8,9 @@
 --   visor S1|S2..   one line per step on an EDI session pane: the state file takes the text of the step,
 --                   a second passes, and the line says which image the window shows, how many times
 --                   the window's background was set and how often the state file was read so far.
---                   A step is a word (written with its newline), =WORD (no newline), <empty>,
---                   <missing> (the file is removed) or <keep> (the file is left alone); ~ in front
---                   of a step keeps it in the same second as the one before
+--                   A step is a word (written with its newline), =WORD (no newline), <empty>
+--                   or <missing> (the file is removed); ~ in front of a step keeps it in the
+--                   same second as the one before
 --   tabs ID:T1|ID:T2  one line per pane brought to the front in turn, ID naming the pane and T its title
 --   prompt NAME     the tab that answering the Ctrl+t prompt with NAME opens, or "ignored"
 --   prompt-text     the Ctrl+t prompt's text; HARNESS_TMUX_SESSIONS holds what tmux lists, unset
@@ -139,7 +139,7 @@ elseif mode == 'face' or mode == 'titles' or mode == 'tabs' or mode == 'visor' t
       if not same_second then clock = clock + 1 end
       if step == '<missing>' then
         os.remove(state_file)
-      elseif step ~= '<keep>' then
+      else
         local text = step == '<empty>' and '' or step:find('^=') and step:sub(2) or step .. '\n'
         local f = assert(real_open(state_file, 'w'))
         f:write(text)
